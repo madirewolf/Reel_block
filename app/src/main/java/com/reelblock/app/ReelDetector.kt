@@ -269,6 +269,28 @@ object ReelDetector {
         "reel_view_group",
     )
 
+    /**
+     * Ids of Instagram's creation flow (Instagram 458, Galaxy S24 dumps).
+     * The camera and gallery for a post, story or reel sit inside
+     * `multi_destination_container`, with the POST / STORY / REEL picker
+     * (`cam_dest_*`) under them. The camera is `quick_capture_*` and
+     * `pre_capture_*`, the gallery is `staged_gallery_container`, and the
+     * editor after a photo or video is picked is `post_capture_*`. The
+     * story editor puts Music, Mute, Save and "Share to" buttons over the
+     * video it previews, which the fuzzy action-icon count read as a reel
+     * and blocked. Creating content is never blocked. None of these ids
+     * appear in DM threads, the DM inbox or Home (the broader "camera"
+     * substring does: `activity_and_camera_shared_views_main_container`).
+     */
+    private val CREATION_ID_PREFIXES = listOf(
+        "multi_destination_",
+        "quick_capture_",
+        "pre_capture_",
+        "post_capture_",
+        "cam_dest_",
+        "staged_gallery_",
+    )
+
     private val DM_THREAD_ID_SUBSTRINGS = listOf(
         "direct_thread",
         "thread_view",
@@ -468,8 +490,14 @@ object ReelDetector {
         // list (no tab bar in it) carries like / comment / share icons
         // and a playing video, and blocking it sent Home back to the top
         // on every scroll.
+        // The creation flow (camera, gallery, editor) also runs before the
+        // fuzzy branch and the DM checks: its video editor carries Music /
+        // Mute / Save / Share icons over a preview surface, and its text
+        // tool's input could match the DM-composer fallback. The player's
+        // own clips_viewer ids still win over it.
         return when {
             reelViewerIdHits > 0 -> ScreenType.REEL_VIEWER
+            hasCreationFlowMarkers(nodes) -> ScreenType.OTHER
             hasStoryViewerMarkers(nodes) -> ScreenType.OTHER
             ((reelActionHits >= 3 && hasVideo) || reelActionHits >= 4) &&
                 !hasFeedRowMarkers(nodes) ->
@@ -793,6 +821,13 @@ object ReelDetector {
             STORY_VIEWER_ID_PREFIXES.any { prefix -> seg.startsWith(prefix) }
         }
     }
+
+    /** Camera, gallery or editor of a post, story or reel on screen. */
+    private fun hasCreationFlowMarkers(nodes: List<NodeSnapshot>): Boolean =
+        nodes.any { node ->
+            val seg = idSegment(node) ?: return@any false
+            CREATION_ID_PREFIXES.any { prefix -> seg.startsWith(prefix) }
+        }
 
     private fun hasDmThreadMarkers(nodes: List<NodeSnapshot>): Boolean {
         val idHit = nodes.any { node ->

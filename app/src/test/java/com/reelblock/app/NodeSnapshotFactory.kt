@@ -320,4 +320,175 @@ object NodeSnapshotFactory {
             }
         },
     )
+
+    // ---- Instagram 458 creation flow (Dec 2026), from Galaxy S24 dumps ----
+    //
+    // The camera, gallery and editor live in the main activity's
+    // `layout_container_left` (swipe right from Home). The Home page next
+    // to it stays mounted but is off screen, so it is not visible and
+    // never reaches the snapshot; the fixtures leave it out.
+
+    /** Wraps a creation page in the shell every creation dump shares,
+     *  with the POST / STORY / INSTANTS / REEL picker at the bottom. */
+    private fun ig458CreationShell(page: NodeSnapshot, mode: String): NodeSnapshot = node(
+        id = IG + "action_bar_root",
+        children = listOf(
+            node(
+                id = IG + "swipe_navigation_container",
+                children = listOf(
+                    node(
+                        id = IG + "layout_container_left",
+                        children = listOf(
+                            node(id = IG + "multi_destination_container", children = listOf(page)),
+                            node(
+                                id = IG + "multi_destination_scroll_view",
+                                children = listOf(
+                                    "cam_dest_feed" to "POST",
+                                    "cam_dest_story" to "STORY",
+                                    "cam_dest_quick_snap" to "INSTANTS",
+                                    "cam_dest_clips" to "REEL",
+                                ).map { (id, label) ->
+                                    node(
+                                        id = IG + id,
+                                        contentDescription = label,
+                                        text = label,
+                                        isSelected = label == mode,
+                                    )
+                                },
+                            ),
+                        ),
+                    ),
+                    node(id = IG + "activity_and_camera_shared_views_main_container"),
+                ),
+            ),
+        ),
+    )
+
+    /** The camera before anything is taken: live preview on a SurfaceView. */
+    fun ig458CameraScreen(mode: String = "STORY"): NodeSnapshot = ig458CreationShell(
+        mode = mode,
+        page = node(
+            id = IG + "quick_capture_fragment_container",
+            children = listOf(
+                node(
+                    id = IG + "pre_capture_buttons_container",
+                    children = listOf(
+                        node(id = IG + "camera_home_button", contentDescription = "Back to Home"),
+                        node(id = IG + "camera_flash_button", contentDescription = "Flash"),
+                        node(id = IG + "camera_settings_gear", contentDescription = "Story Settings"),
+                        node(id = IG + "camera_shutter_button", contentDescription = "Shutter"),
+                        node(id = IG + "gallery_preview_button", contentDescription = "Gallery"),
+                        node(id = IG + "camera_switch_button", contentDescription = "Switch to front camera"),
+                    ),
+                ),
+                node(
+                    id = IG + "camera_container",
+                    children = listOf(node(id = IG + "camera_view", className = "android.view.SurfaceView")),
+                ),
+            ),
+        ),
+    )
+
+    /** The gallery picker ("Add to story"), with a video in the grid. */
+    fun ig458GalleryScreen(): NodeSnapshot = ig458CreationShell(
+        mode = "STORY",
+        page = node(
+            id = IG + "staged_gallery_container",
+            children = listOf(
+                node(
+                    id = IG + "gallery_root_container",
+                    children = listOf(
+                        node(id = IG + "gallery_cancel_button", contentDescription = "Back to Home"),
+                        node(id = IG + "gallery_title_text", text = "Add to story"),
+                        node(
+                            id = IG + "gallery_recycler_view",
+                            className = "android.widget.GridView",
+                            isScrollable = true,
+                            children = listOf(
+                                node(id = IG + "gallery_grid_item_thumbnail", contentDescription = "Unselected Video thumbnail"),
+                                node(id = IG + "gallery_grid_item_label", text = "0:46"),
+                                node(id = IG + "gallery_grid_item_thumbnail", contentDescription = "Unselected Photo thumbnail"),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+    /**
+     * The story editor after a video is picked: the field bug. Music,
+     * Mute and "Share to" over the video preview's TextureView are three
+     * reel-action icons plus a video surface, which read as a reel.
+     * Draw and Save sit in the collapsed tool column, not visible.
+     */
+    fun ig458StoryEditorScreen(): NodeSnapshot = ig458CreationShell(
+        mode = "STORY",
+        page = node(
+            id = IG + "quick_capture_fragment_container",
+            children = listOf(
+                node(
+                    id = IG + "post_capture_controls_container",
+                    children = listOf(
+                        node(id = IG + "clips_post_capture_controls"),
+                        node(
+                            id = IG + "post_capture_compose_view",
+                            className = "androidx.compose.ui.platform.ComposeView",
+                            children = listOf(
+                                node(id = IG + "add_text_button", children = listOf(node(contentDescription = "Text"))),
+                                node(id = IG + "asset_button", children = listOf(node(contentDescription = "Stickers"))),
+                                node(id = IG + "music_button", children = listOf(node(contentDescription = "Music"))),
+                                node(id = IG + "camera_ar_effect_button", children = listOf(node(contentDescription = "Effects"))),
+                                node(contentDescription = "Mute volume"),
+                                node(
+                                    id = IG + "draw_button",
+                                    isVisibleToUser = false,
+                                    children = listOf(node(contentDescription = "Draw", isVisibleToUser = false)),
+                                ),
+                                node(
+                                    id = IG + "save_button",
+                                    isVisibleToUser = false,
+                                    children = listOf(node(contentDescription = "Save", isVisibleToUser = false)),
+                                ),
+                                node(id = IG + "overflow_button", contentDescription = "Show more tools"),
+                            ),
+                        ),
+                        node(id = IG + "cancel_button", contentDescription = "Cancel"),
+                        node(id = IG + "add_caption_textview", text = "Add a caption…"),
+                        node(
+                            id = IG + "story_share_controls_action_bar",
+                            children = listOf(
+                                node(id = IG + "your_story_share_shortcut_button", contentDescription = "Your story"),
+                                node(id = IG + "close_friends_story_share_shortcut_button", contentDescription = "Close Friends"),
+                                node(id = IG + "story_share_recipient_picker_button", contentDescription = "Share to"),
+                            ),
+                        ),
+                        node(
+                            id = IG + "post_capture_texture_view_container",
+                            children = listOf(
+                                node(
+                                    id = IG + "camera_video_preview_texture_view",
+                                    className = "android.view.TextureView",
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+    /** [ig458StoryEditorScreen]'s icons and video with the creation ids
+     *  renamed away: what the detector saw before it knew those ids. */
+    fun ig458StoryEditorWithoutCreationIds(): NodeSnapshot {
+        val creationPrefixes = listOf(
+            "multi_destination_", "quick_capture_", "pre_capture_", "post_capture_", "cam_dest_", "staged_gallery_",
+        )
+        fun strip(n: NodeSnapshot): NodeSnapshot {
+            val seg = n.viewIdResourceName?.substringAfterLast('/')
+            val id = if (seg != null && creationPrefixes.any { seg.startsWith(it) }) IG + "renamed_container" else n.viewIdResourceName
+            return n.copy(viewIdResourceName = id, children = n.children.map(::strip))
+        }
+        return strip(ig458StoryEditorScreen())
+    }
 }
