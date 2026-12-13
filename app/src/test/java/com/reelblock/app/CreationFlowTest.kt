@@ -90,7 +90,7 @@ class CreationFlowTest {
         sm.noteStableNonDmSurface()
         step(NodeSnapshotFactory.ig458StoryEditorScreen())
         assertThat(step(NodeSnapshotFactory.dmLaunchedReelScreen("alice")))
-            .isEqualTo(SessionStateMachine.Action.BLOCK_REEL)
+            .isEqualTo(SessionStateMachine.Action.ALLOW_REEL)
     }
 
     @Test

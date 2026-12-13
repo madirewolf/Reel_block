@@ -70,6 +70,10 @@ class SessionStateMachine {
     /** Signature of the reel we decided to allow, if any. */
     private var allowedReelSignature: String? = null
 
+    /** True when the allowed reel came from DMs. */
+    var allowedFromDm: Boolean = false
+        private set
+
     fun currentMode(): Mode = mode
     fun currentAllowedSignature(): String? = allowedReelSignature
     fun currentPrevScreen(): ScreenType = lastKnownScreen
@@ -226,6 +230,7 @@ class SessionStateMachine {
             if (!allowDmReels) return enterBlocking()
             mode = Mode.DM_ALLOWED_REEL
             allowedReelSignature = sig
+            allowedFromDm = true
             return Action.ALLOW_REEL
         }
 
@@ -236,9 +241,14 @@ class SessionStateMachine {
             ReelOrigin.HOME -> blockHomeReels
             ReelOrigin.EXPLORE -> blockExploreReels
             ReelOrigin.OWN_PROFILE -> blockOwnProfileReels
-            ReelOrigin.ELSEWHERE -> true
+            ReelOrigin.ELSEWHERE -> false
         }
-        return if (block) enterBlocking() else Action.ALLOW_REEL
+        if (block) return enterBlocking()
+        // One reel at a time: latch this one, block the swipe off it.
+        mode = Mode.DM_ALLOWED_REEL
+        allowedReelSignature = sig
+        allowedFromDm = false
+        return Action.ALLOW_REEL
     }
 
     private fun isStableSignature(sig: String?): Boolean =

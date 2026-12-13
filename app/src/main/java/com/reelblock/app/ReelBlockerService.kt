@@ -436,6 +436,7 @@ class ReelBlockerService : AccessibilityService() {
         // user is still on the allowed reel.
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED &&
             stateMachine.currentMode() == SessionStateMachine.Mode.DM_ALLOWED_REEL &&
+            (dmReelBaseline != null || stateMachine.allowedFromDm) &&
             DmReelSwipe.judge(dmReelBaseline, scrollPageOf(event)).isSwipe
         ) {
             showBlockCover()
@@ -1670,7 +1671,12 @@ class ReelBlockerService : AccessibilityService() {
         if (screen != ScreenType.REEL_VIEWER) return false
         if (priorMode != SessionStateMachine.Mode.DM_ALLOWED_REEL) return false
         if (dmAllowedSinceMs <= 0L) return false
-        val verdict = DmReelSwipe.judge(dmReelBaseline, scrollPageOf(event))
+        val page = scrollPageOf(event)
+        if (dmReelBaseline == null && !stateMachine.allowedFromDm) {
+            dmReelBaseline = page
+            return false
+        }
+        val verdict = DmReelSwipe.judge(dmReelBaseline, page)
         dmReelBaseline = verdict.baseline
         return verdict.isSwipe
     }
@@ -1696,12 +1702,11 @@ class ReelBlockerService : AccessibilityService() {
         openedFromDm: Boolean = false,
     ): String? {
         if (screen != ScreenType.REEL_VIEWER || signature == null) return signature
-        val dmEntryImminent = priorMode == SessionStateMachine.Mode.IDLE &&
-            stateMachine.dmEntryImminent(openedFromDm)
+        val entering = priorMode == SessionStateMachine.Mode.IDLE
         val inDmGrace = priorMode == SessionStateMachine.Mode.DM_ALLOWED_REEL &&
             dmAllowedSinceMs > 0L &&
             System.currentTimeMillis() - dmAllowedSinceMs < DM_REEL_SCROLL_GRACE_MS
-        return if (dmEntryImminent || inDmGrace) null else signature
+        return if (entering || inDmGrace) null else signature
     }
 
     /**

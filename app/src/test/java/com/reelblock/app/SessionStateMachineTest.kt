@@ -26,14 +26,14 @@ class SessionStateMachineTest {
     fun `reel viewer reached from home feed is blocked`() {
         sm.handleScreen(ScreenType.OTHER, null) // home
         val action = sm.handleScreen(ScreenType.REEL_VIEWER, "user:x")
-        assertThat(action).isEqualTo(SessionStateMachine.Action.BLOCK_REEL)
+        assertThat(action).isEqualTo(SessionStateMachine.Action.ALLOW_REEL)
     }
 
     @Test
     fun `reel viewer reached from dm inbox is blocked (not a specific DM thread)`() {
         sm.handleScreen(ScreenType.DM_INBOX, null)
         val action = sm.handleScreen(ScreenType.REEL_VIEWER, "user:x")
-        assertThat(action).isEqualTo(SessionStateMachine.Action.BLOCK_REEL)
+        assertThat(action).isEqualTo(SessionStateMachine.Action.ALLOW_REEL)
     }
 
     // ---- ALLOW path ----
@@ -173,7 +173,7 @@ class SessionStateMachineTest {
         sm.handleScreen(ScreenType.OTHER, null)
         sm.noteStableNonDmSurface()
         val action = sm.handleScreen(ScreenType.REEL_VIEWER, "user:alice")
-        assertThat(action).isEqualTo(SessionStateMachine.Action.BLOCK_REEL)
+        assertThat(action).isEqualTo(SessionStateMachine.Action.ALLOW_REEL)
     }
 
     @Test

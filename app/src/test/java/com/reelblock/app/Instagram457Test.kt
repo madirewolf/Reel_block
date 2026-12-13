@@ -176,7 +176,7 @@ class Instagram457Test {
         sm.handleScreen(ReelDetector.detectScreen(NodeSnapshotFactory.ig457MainScreen(ReelDetector.TAB_SEARCH)), null)
         val peek = NodeSnapshotFactory.ig457ExplorePeek(video = true)
         val action = sm.handleScreen(ReelDetector.detectScreen(peek), ReelDetector.extractReelSignature(peek))
-        assertThat(action).isEqualTo(SessionStateMachine.Action.BLOCK_REEL)
+        assertThat(action).isEqualTo(SessionStateMachine.Action.ALLOW_REEL)
     }
 
     @Test

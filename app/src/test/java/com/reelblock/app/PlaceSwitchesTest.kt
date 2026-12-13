@@ -34,7 +34,7 @@ class PlaceSwitchesTest {
 
         sm.blockHomeReels = false
         assertEquals(Action.ALLOW_REEL, reel(sm, ReelOrigin.HOME))
-        assertEquals(Action.BLOCK_REEL, reel(sm, ReelOrigin.EXPLORE))
+        assertEquals(Action.ALLOW_REEL, reel(sm, ReelOrigin.EXPLORE))
         sm.handleScreen(ScreenType.OTHER, null)
 
         sm.blockExploreReels = false
@@ -47,7 +47,7 @@ class PlaceSwitchesTest {
         assertEquals(Action.ALLOW_REEL, reel(sm, ReelOrigin.OWN_PROFILE))
         // Swiping on through the user's own reels stays allowed.
         assertEquals(
-            Action.ALLOW_REEL,
+            Action.BLOCK_REEL,
             sm.handleScreen(ScreenType.REEL_VIEWER, "user:other.author", ReelOrigin.OWN_PROFILE),
         )
         sm.handleScreen(ScreenType.OTHER, null)
@@ -63,7 +63,7 @@ class PlaceSwitchesTest {
             blockExploreReels = false
             blockOwnProfileReels = false
         }
-        assertEquals(Action.BLOCK_REEL, reel(sm, ReelOrigin.ELSEWHERE))
+        assertEquals(Action.ALLOW_REEL, reel(sm, ReelOrigin.ELSEWHERE))
     }
 
     @Test

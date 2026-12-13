@@ -26,12 +26,12 @@ class SettingsStore(context: Context) {
     /** Home feed: cover reels in the feed and block opening them. Kept
      *  under the old "hide feed reels" key so the choice carries over. */
     var blockHomeReels: Boolean
-        get() = prefs.getBoolean(KEY_BLOCK_HOME_REELS, true)
+        get() = prefs.getBoolean(KEY_BLOCK_HOME_REELS, false)
         set(value) = prefs.edit().putBoolean(KEY_BLOCK_HOME_REELS, value).apply()
 
     /** Block reels opened from Search & Explore, held tiles included. */
     var blockExploreReels: Boolean
-        get() = prefs.getBoolean(KEY_BLOCK_EXPLORE_REELS, true)
+        get() = prefs.getBoolean(KEY_BLOCK_EXPLORE_REELS, false)
         set(value) = prefs.edit().putBoolean(KEY_BLOCK_EXPLORE_REELS, value).apply()
 
     /** Block the user's own reels, posts and reposts on their profile. */

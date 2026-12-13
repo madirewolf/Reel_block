@@ -98,7 +98,7 @@ class DetectorStateMachineIntegrationTest {
         sm.noteStableNonDmSurface()
         step(NodeSnapshotFactory.storyViewerScreen())
         val action = step(NodeSnapshotFactory.dmLaunchedReelScreen("alice"))
-        assertThat(action).isEqualTo(SessionStateMachine.Action.BLOCK_REEL)
+        assertThat(action).isEqualTo(SessionStateMachine.Action.ALLOW_REEL)
     }
 
     @Test
@@ -118,6 +118,6 @@ class DetectorStateMachineIntegrationTest {
         step(NodeSnapshotFactory.homeFeedScreen())
         sm.noteStableNonDmSurface()
         val action = step(NodeSnapshotFactory.dmLaunchedReelScreen("alice"))
-        assertThat(action).isEqualTo(SessionStateMachine.Action.BLOCK_REEL)
+        assertThat(action).isEqualTo(SessionStateMachine.Action.ALLOW_REEL)
     }
 }
