@@ -346,6 +346,7 @@ class ReelBlockerService : AccessibilityService() {
         }
 
         if (onHomeFeed) scheduleFeedRefresh()
+        if (settings.isActive()) watchReelPager(event)
 
         // ---- FAST PATH A: classify directly from the event itself ----
         // Tab taps fire TYPE_VIEW_CLICKED / TYPE_VIEW_SELECTED whose
@@ -430,19 +431,6 @@ class ReelBlockerService : AccessibilityService() {
             eventAgeMs = SystemClock.uptimeMillis() - event.eventTime,
         )
         if (freshReelsTap) showBlockCover()
-        // A swipe off an allowed DM reel: cover now. The tree read that
-        // confirms it can take half a second while Instagram animates,
-        // and the next reel plays meanwhile. Dropped if the read says the
-        // user is still on the allowed reel.
-        if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED &&
-            stateMachine.currentMode() == SessionStateMachine.Mode.DM_ALLOWED_REEL &&
-            (dmReelBaseline != null || stateMachine.allowedFromDm) &&
-            DmReelSwipe.judge(dmReelBaseline, scrollPageOf(event)).isSwipe
-        ) {
-            showBlockCover()
-            earlyDmSwipeCoverAt = SystemClock.uptimeMillis()
-            Log.d(TAG, "early cover: DM reel swipe idx=${event.toIndex} base=${dmReelBaseline?.index} age=${SystemClock.uptimeMillis() - event.eventTime}ms")
-        }
         if (navEventTab != null) {
             Log.d(TAG, "tap tab=$navEventTab type=${event.eventType} age=${SystemClock.uptimeMillis() - event.eventTime}ms fresh=$freshReelsTap src=$tapSourceId cls=$eventClassName")
         }
@@ -712,7 +700,7 @@ class ReelBlockerService : AccessibilityService() {
         if (screen == ScreenType.REELS_TAB || screen == ScreenType.REEL_VIEWER) {
             lastBlockedScreenEventAt = System.currentTimeMillis()
         }
-        val dmReelSwipe = isDmReelSwipeScroll(event, screen, priorMode)
+        val dmReelSwipe = false // swipes: watchReelPager
         val openedFromDm = screen == ScreenType.REEL_VIEWER && openedFromDm(snapshot)
 
         val action = if (dmReelSwipe) {
@@ -879,7 +867,7 @@ class ReelBlockerService : AccessibilityService() {
         if (resolvedScreen == ScreenType.REELS_TAB || resolvedScreen == ScreenType.REEL_VIEWER) {
             lastBlockedScreenEventAt = System.currentTimeMillis()
         }
-        val dmReelSwipe = isDmReelSwipeScroll(event, resolvedScreen, priorMode)
+        val dmReelSwipe = false // swipes: watchReelPager
 
         val action = if (dmReelSwipe) {
             stateMachine.onReelScroll()
@@ -1016,6 +1004,9 @@ class ReelBlockerService : AccessibilityService() {
 
     /** Wipe all per-visit state — the user is no longer in Instagram. */
     private fun resetSessionState() {
+        held = false
+        handler.removeCallbacks(releaseWatch)
+        forgetPager()
         lastNonReelsBottomTab = null
         dmAllowedSinceMs = 0L
         dmReelBaseline = null
@@ -1026,6 +1017,74 @@ class ReelBlockerService : AccessibilityService() {
         overlay.hide()
         endFeedHold()
         setOnHomeFeed(false)
+    }
+
+    // ---- One Reel at a time ----
+
+    private val reelPager = ReelPager()
+    private var pagerNode: AccessibilityNodeInfo? = null
+    private var pagerCheckedAt = 0L
+    private var lastScrollNote = ""
+    private var held = false
+    private var releaseMisses = 0
+
+    private fun forgetPager() {
+        reelPager.forget()
+        pagerNode = null
+    }
+
+    private fun watchReelPager(event: AccessibilityEvent) {
+        val now = SystemClock.uptimeMillis()
+        // A closed viewer's list is gone or hidden: the next Reel is new.
+        if (!held && now - pagerCheckedAt > 300L) {
+            pagerCheckedAt = now
+            pagerNode?.let { if (!it.refresh() || !it.isVisibleToUser) forgetPager() }
+        }
+        if (event.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED || held) return
+        val source = try { event.source } catch (_: Throwable) { null } ?: return
+        val id = source.viewIdResourceName.orEmpty()
+        val page = scrollPageOf(event)?.index ?: -1
+        val isReelList = id.endsWith("clips_viewer_view_pager")
+        val swipe = isReelList && reelPager.onScroll(source.hashCode(), page, now)
+        if (isReelList) pagerNode = source
+        val note = "id=${id.substringAfterLast('/')} cls=${event.className} from=${event.fromIndex} to=${event.toIndex}"
+        if (swipe || ((reelPager.isTracking || blockedScreenEventFresh()) && note != lastScrollNote)) {
+            lastScrollNote = note
+            DetectionLog.record(
+                DetectionLog.Entry(
+                    timestamp = System.currentTimeMillis(),
+                    screen = ScreenType.REEL_VIEWER,
+                    action = if (swipe) SessionStateMachine.Action.BLOCK_REEL else SessionStateMachine.Action.NONE,
+                    mode = stateMachine.currentMode(),
+                    signature = null,
+                    note = if (swipe) "swipeBlock" else "scroll",
+                    diagnostics = note,
+                )
+            )
+        }
+        if (swipe) showBlockCover()
+    }
+
+    /** Takes the block screen down once the Reel under it is closed. */
+    private val releaseWatch = object : Runnable {
+        override fun run() {
+            if (!held) return
+            val root = if (igAway) null else currentInstagramRoot()
+            val screen = root?.let { ReelDetector.detectScreen(it.toSnapshot()) }
+            val gone = screen == ScreenType.OTHER || screen == ScreenType.DM_THREAD ||
+                screen == ScreenType.DM_INBOX
+            releaseMisses = if (gone) releaseMisses + 1 else 0
+            if (releaseMisses >= 2 || !settings.isActive()) {
+                held = false
+                releaseMisses = 0
+                forgetPager()
+                stateMachine.noteStableNonDmSurface()
+                clearBlockingCooldown()
+                overlay.hide()
+            } else {
+                handler.postDelayed(this, 400L)
+            }
+        }
     }
 
     private fun setOnHomeFeed(value: Boolean, why: String = "") {
@@ -1043,6 +1102,11 @@ class ReelBlockerService : AccessibilityService() {
      */
     private fun showBlockCover() {
         if (igAway) return
+        if (!held) {
+            held = true
+            handler.removeCallbacks(releaseWatch)
+            handler.postDelayed(releaseWatch, 1000L)
+        }
         overlay.showBlocked()
         if (feedCovers.isShowing) {
             feedHold.start(SystemClock.uptimeMillis())
@@ -1283,6 +1347,7 @@ class ReelBlockerService : AccessibilityService() {
                 if (igAway && !screenOff) {
                     igAway = false
                     Log.d(TAG, "guard: Instagram back in front")
+                    if (held) showBlockCover()
                     if (onHomeFeed) scheduleFeedRefresh()
                     // Events that came while away were dropped; look again.
                     awayDroppedEvent?.let { enqueueTreeWalk(it) }
@@ -1487,155 +1552,7 @@ class ReelBlockerService : AccessibilityService() {
         lastBlockActionAt = SystemClock.uptimeMillis()
 
         showBlockCover()
-
-        // Track how many physical block actions have fired for the same
-        // screen without an intervening screen transition. If this ceiling
-        // is crossed the circuit breaker in [decideBlock] will silence
-        // further actions until the screen genuinely changes — the
-        // historical failure was Samsung's bottom-tab-bar `isSelected`
-        // state lingering on "reels" after we had already navigated the
-        // user to Home, which would otherwise queue BACK presses until
-        // the user was ejected from Instagram.
-        if (lastFiredBlockScreen == screen) {
-            consecutiveBlockActions += 1
-        } else {
-            consecutiveBlockActions = 1
-        }
-        lastFiredBlockScreen = screen
-
-        if (screen == ScreenType.REELS_TAB) {
-            val targetTab = lastNonReelsBottomTab ?: DEFAULT_REELS_FALLBACK_TAB
-            // Prefer a FRESH root over the event-time node: a Galaxy S24
-            // log showed the home-tab click failing on every block
-            // (`clickFailed->back`) because the event's node tree had
-            // already been recycled by the time we clicked.
-            val navigationNode = currentInstagramRoot() ?: activeNode
-            val clicked = clickBottomTab(navigationNode, targetTab)
-            if (!clicked) {
-                // Tab-bar not reachable / click rejected — fall back to a
-                // single BACK to pop the in-flight Reels navigation.
-                handler.postDelayed({
-                    if (stateMachine.currentMode() == SessionStateMachine.Mode.BLOCKING &&
-                        blockedScreenEventFresh() && !igAway
-                    ) {
-                        performGlobalAction(GLOBAL_ACTION_BACK)
-                    }
-                }, BACK_FRAME_DELAY_MS)
-            }
-            // Either way, verify the navigation actually landed and retry
-            // if not — one-shot navigation proved fragile in the field
-            // (the user sat scrolling the Reels tab for 10 s while every
-            // event was deduped as "alreadyBlocking").
-            scheduleNavVerification(attempt = 1)
-            val failureTag = if (clicked) "" else {
-                if (navigationNode == null) ":noNode->back" else ":clickFailed->back"
-            }
-            return BlockAttempt(
-                route = "tapTab:$targetTab$failureTag",
-                succeeded = true,
-            )
-        }
-
-        // REEL_VIEWER path — single BACK. Fire on the next main-loop
-        // tick (~one frame, ~16 ms) so the overlay's slide-in animation
-        // gets a head start and the user perceives banner + nav as one
-        // coordinated action. Guard with a mode check — if the state
-        // machine has already exited BLOCKING (e.g. a stale OTHER event
-        // reset us), don't fire a phantom BACK. The verification loop
-        // below retries if the viewer is still on top afterwards.
-        handler.postDelayed({
-            if (stateMachine.currentMode() == SessionStateMachine.Mode.BLOCKING &&
-                blockedScreenEventFresh() && !igAway
-            ) {
-                performGlobalAction(GLOBAL_ACTION_BACK)
-            }
-        }, BACK_FRAME_DELAY_MS)
-        scheduleNavVerification(attempt = 1)
-        return BlockAttempt(route = "back", succeeded = true)
-    }
-
-    /**
-     * Post-block watchdog: check ~700 ms after each navigation attempt
-     * whether we actually left the blocked screen, and try again if not.
-     *
-     * Every attempt re-reads a fresh root and re-classifies, so it
-     * self-corrects regardless of WHICH single action flaked (stale
-     * nodes, rejected click, swallowed BACK). It stops the moment the
-     * screen is no longer a blocked one, the state machine has left
-     * BLOCKING, blocking is disabled, or Instagram is demonstrably not
-     * the foreground app.
-     */
-    private fun scheduleNavVerification(attempt: Int) {
-        if (attempt > MAX_NAV_ATTEMPTS) return
-        handler.postDelayed({ verifyNavigation(attempt) }, NAV_VERIFY_DELAY_MS)
-    }
-
-    private fun verifyNavigation(attempt: Int) {
-        if (!settings.isActive() || igAway) return
-        if (stateMachine.currentMode() != SessionStateMachine.Mode.BLOCKING) return
-        val root = currentInstagramRoot()
-        val screen: ScreenType
-        val route: String
-        if (root == null) {
-            // No usable Instagram root. That does NOT mean the user left:
-            // Samsung reports a null/launcher root while Instagram is
-            // foreground and streaming events (field-verified — the
-            // previous root-trusting version died here and left the user
-            // scrolling the Reels tab for 45 s). If blocked-screen events
-            // are still arriving, the user is demonstrably still on the
-            // reel surface — press BACK blind. If they aren't, do
-            // nothing this round but keep checking until the ceiling.
-            if (!blockedScreenEventFresh()) {
-                if (attempt < MAX_NAV_ATTEMPTS) scheduleNavVerification(attempt + 1)
-                return
-            }
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            screen = lastBlockScreen ?: ScreenType.REEL_VIEWER
-            route = "retryBlindBack"
-        } else {
-            val rootSnapshot = root.toSnapshot()
-            val readSnapshot = if (ReelDetector.isPeekMenu(rootSnapshot)) {
-                peekBehindMenu()?.second ?: rootSnapshot
-            } else rootSnapshot
-            screen = ReelDetector.detectScreen(readSnapshot)
-            if (screen != ScreenType.REELS_TAB && screen != ScreenType.REEL_VIEWER) {
-                // Navigation landed. Let the normal event flow reset the
-                // mode; the cover can come down now.
-                overlay.hideSoon()
-                return
-            }
-            if (screen == ScreenType.REELS_TAB) {
-                val targetTab = lastNonReelsBottomTab ?: DEFAULT_REELS_FALLBACK_TAB
-                route = if (clickBottomTab(root, targetTab)) {
-                    "retryTapTab:$targetTab"
-                } else {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                    "retryTapTab:$targetTab:clickFailed->back"
-                }
-            } else {
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                route = "retryBack"
-            }
-        }
-        lastBlockAt = System.currentTimeMillis()
-        lastBlockActionAt = SystemClock.uptimeMillis()
-        // Still on the blocked screen: keep the reel covered while we retry.
-        showBlockCover()
-        Log.i(TAG, "navRetry attempt=$attempt screen=${screen.name} route=$route")
-        DetectionLog.record(
-            DetectionLog.Entry(
-                timestamp = System.currentTimeMillis(),
-                screen = screen,
-                action = SessionStateMachine.Action.BLOCK_REEL,
-                mode = stateMachine.currentMode(),
-                signature = null,
-                note = "navRetry",
-                diagnostics = "navRetry attempt=$attempt route=$route",
-                blockRoute = route,
-                blockSucceeded = true,
-            )
-        )
-        scheduleNavVerification(attempt + 1)
+        return BlockAttempt(route = "hold", succeeded = true)
     }
 
     /**
@@ -1652,34 +1569,6 @@ class ReelBlockerService : AccessibilityService() {
      */
     private fun blockedScreenEventFresh(): Boolean =
         System.currentTimeMillis() - lastBlockedScreenEventAt < BLOCKED_EVENT_FRESH_MS
-
-    /**
-     * Decide whether a TYPE_VIEW_SCROLLED event on an allowed DM reel is
-     * a real swipe to the next reel.
-     *
-     * Uses the pager page index the scroll carries; see [DmReelSwipe].
-     * A scroll with no index (the comments sheet, the caption) is never
-     * a swipe. A swipe that somehow carries no index is still caught by
-     * the signature compare in the state machine.
-     */
-    private fun isDmReelSwipeScroll(
-        event: AccessibilityEvent,
-        screen: ScreenType,
-        priorMode: SessionStateMachine.Mode,
-    ): Boolean {
-        if (event.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED) return false
-        if (screen != ScreenType.REEL_VIEWER) return false
-        if (priorMode != SessionStateMachine.Mode.DM_ALLOWED_REEL) return false
-        if (dmAllowedSinceMs <= 0L) return false
-        val page = scrollPageOf(event)
-        if (dmReelBaseline == null && !stateMachine.allowedFromDm) {
-            dmReelBaseline = page
-            return false
-        }
-        val verdict = DmReelSwipe.judge(dmReelBaseline, page)
-        dmReelBaseline = verdict.baseline
-        return verdict.isSwipe
-    }
 
     private fun scrollPageOf(event: AccessibilityEvent): DmReelSwipe.Page? =
         DmReelSwipe.pageOf(event.fromIndex, event.toIndex, event.className)
@@ -1701,12 +1590,8 @@ class ReelBlockerService : AccessibilityService() {
         priorMode: SessionStateMachine.Mode,
         openedFromDm: Boolean = false,
     ): String? {
-        if (screen != ScreenType.REEL_VIEWER || signature == null) return signature
-        val entering = priorMode == SessionStateMachine.Mode.IDLE
-        val inDmGrace = priorMode == SessionStateMachine.Mode.DM_ALLOWED_REEL &&
-            dmAllowedSinceMs > 0L &&
-            System.currentTimeMillis() - dmAllowedSinceMs < DM_REEL_SCROLL_GRACE_MS
-        return if (entering || inDmGrace) null else signature
+        // Creator names are not a swipe signal: comments change them.
+        return if (screen == ScreenType.REEL_VIEWER) null else signature
     }
 
     /**

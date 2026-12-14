@@ -30,4 +30,13 @@
         android:text="@string/reel_blocked_title"
         android:textColor="@color/rb_on_surface"
         android:textSize="20sp" />
+
+    <Button
+        android:id="@+id/blocking_back"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="96dp"
+        android:text="Go back"
+        android:visibility="gone" />
 </FrameLayout>

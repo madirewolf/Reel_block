@@ -5,6 +5,7 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
@@ -30,10 +31,8 @@ class BlockingOverlayController(private val service: AccessibilityService) {
     private val handler = OverlayThread.handler
 
     // Overlay thread only.
-    private val timing = CoverTiming()
     private var view: View? = null
     private var inflated: View? = null
-    private val hideRunnable = Runnable { hideNow() }
     private var shownAt = 0L
 
     /** True while the cover is on screen. Written on the overlay thread. */
@@ -70,11 +69,8 @@ class BlockingOverlayController(private val service: AccessibilityService) {
         handler.post { showNow(requestedAt) }
     }
 
-    /** The user is off the reel — take the cover down once it has been
-     *  up long enough not to flicker. */
-    fun hideSoon() {
-        handler.post { hideSoonNow() }
-    }
+    /** Kept for callers: the cover now stays until [hide]. */
+    fun hideSoon() = Unit
 
     fun hide() {
         handler.post { hideNow() }
@@ -85,17 +81,25 @@ class BlockingOverlayController(private val service: AccessibilityService) {
         if (view == null) {
             val wm = service.getSystemService(WindowManager::class.java) ?: return
             val v = coverView()
+            // Leaving a strip at the top keeps Instagram's window readable.
+            val metrics = service.resources.displayMetrics
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
+                metrics.heightPixels - (48 * metrics.density).toInt(),
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.OPAQUE,
             ).apply {
+                gravity = Gravity.BOTTOM
                 title = "ReelItInCover"
+            }
+            v.findViewById<View>(R.id.blocking_back).apply {
+                visibility = View.VISIBLE
+                setOnClickListener {
+                    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                }
             }
             try {
                 wm.addView(v, params)
@@ -113,8 +117,6 @@ class BlockingOverlayController(private val service: AccessibilityService) {
                 return
             }
         }
-        handler.removeCallbacks(hideRunnable)
-        handler.postDelayed(hideRunnable, timing.onShow(now))
     }
 
     /** One cover view, re-added on each block (removed views can be re-added). */
@@ -124,15 +126,7 @@ class BlockingOverlayController(private val service: AccessibilityService) {
             inflated = it
         }
 
-    private fun hideSoonNow() {
-        val delay = timing.delayBeforeHideOnLanding(SystemClock.uptimeMillis()) ?: return
-        handler.removeCallbacks(hideRunnable)
-        handler.postDelayed(hideRunnable, delay)
-    }
-
     private fun hideNow() {
-        handler.removeCallbacks(hideRunnable)
-        timing.onHidden()
         val v = view ?: return
         view = null
         isShowing = false
