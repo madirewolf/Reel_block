@@ -84,8 +84,18 @@ private fun copyNode(node: AccessibilityNodeInfo, depth: Int, maxDepth: Int): No
             }
         }
     }
+    val viewId = node.viewIdResourceName
+    if (ReelDetector.isTabBarId(viewId) && node.isVisibleToUser) {
+        try {
+            val bounds = android.graphics.Rect()
+            node.getBoundsInScreen(bounds)
+            TabBarEdge.note(bounds.top, bounds.bottom)
+        } catch (_: Throwable) {
+            // The normal snapshot still works if this optional geometry read fails.
+        }
+    }
     return NodeSnapshot(
-        viewIdResourceName = node.viewIdResourceName,
+        viewIdResourceName = viewId,
         contentDescription = node.contentDescription?.toString(),
         text = node.text?.toString(),
         className = node.className?.toString(),

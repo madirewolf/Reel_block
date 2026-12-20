@@ -4,15 +4,28 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * Thin wrapper over SharedPreferences for Reel It In's options. The
- * master switch is separate from the Accessibility-service enabled state
- * (which is owned by the OS) — it lets the user pause blocking without
- * having to flip the system-level toggle.
+ * Thin wrapper over SharedPreferences for BetterFeed's settings. The
+ * legacy master switch is retained for stored-preference compatibility;
+ * blocking is now paused through the status notification or the system's
+ * Accessibility settings.
  */
 class SettingsStore(context: Context) {
 
     private val prefs: SharedPreferences = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    init {
+        // The master and Reels-tab switches were removed from the screen:
+        // Reels-tab blocking is now always on, and the service remains enabled
+        // unless the user disables its Android accessibility permission.
+        if (!prefs.getBoolean(KEY_SIMPLIFIED_CONTROLS_MIGRATED, false)) {
+            prefs.edit()
+                .putBoolean(KEY_BLOCKING_ENABLED, true)
+                .putBoolean(KEY_BLOCK_REELS_TAB, true)
+                .putBoolean(KEY_SIMPLIFIED_CONTROLS_MIGRATED, true)
+                .apply()
+        }
+    }
 
     var blockingEnabled: Boolean
         get() = prefs.getBoolean(KEY_BLOCKING_ENABLED, true)
@@ -56,7 +69,7 @@ class SettingsStore(context: Context) {
     /** Blocking is on and not paused. */
     fun isActive(now: Long = System.currentTimeMillis()): Boolean = blockingEnabled && !isPaused(now)
 
-    /** Show the ongoing "Reel It In is on" notification. */
+    /** Show the ongoing "BetterFeed is on" notification. */
     var showNotification: Boolean
         get() = prefs.getBoolean(KEY_SHOW_NOTIFICATION, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_NOTIFICATION, value).apply()
@@ -76,10 +89,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getLong(KEY_COVER_PHOTO_VERSION, 0L)
         set(value) = prefs.edit().putLong(KEY_COVER_PHOTO_VERSION, value).apply()
 
-    /** Which message the next block card shows; rotates through all of them. */
-    var messageCounter: Int
-        get() = prefs.getInt("message_counter", 0)
-        set(value) = prefs.edit().putInt("message_counter", value).apply()
+    /** Last measured top edge of Instagram's bottom tab bar, in screen pixels. */
+    var tabBarTop: Int
+        get() = prefs.getInt(KEY_TAB_BAR_TOP, 0)
+        set(value) = prefs.edit().putInt(KEY_TAB_BAR_TOP, value).apply()
 
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -102,6 +115,8 @@ class SettingsStore(context: Context) {
         const val KEY_COVER_STYLE = "cover_style"
         const val KEY_COVER_COLOR = "cover_color"
         const val KEY_COVER_PHOTO_VERSION = "cover_photo_version"
+        const val KEY_TAB_BAR_TOP = "tab_bar_top"
+        private const val KEY_SIMPLIFIED_CONTROLS_MIGRATED = "simplified_controls_migrated"
 
         /** Keys whose change alters what gets blocked. */
         val POLICY_KEYS = setOf(

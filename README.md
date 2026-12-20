@@ -1,4 +1,4 @@
-# Reel It In
+# BetterFeed
 
 (The repository is still called Reel Block.)
 
@@ -156,11 +156,11 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 The app screen walks you through it as Setup 1, 2, 3. Each step has a button that jumps to the right settings page and turns into a check mark when done.
 
-1. **Turn on Reel It In.** Toggle it on under Settings, Accessibility, Installed apps (on Android 13+ you may first need to allow restricted settings from the app's info page if you sideloaded the APK).
+1. **Turn on BetterFeed.** Toggle it on under Settings, Accessibility, Installed apps (on Android 13+ you may first need to allow restricted settings from the app's info page if you sideloaded the APK).
 2. **Allow notifications** (optional), for the status notification.
 3. **Keep it running** (optional), the battery-optimization exemption, so the phone doesn't close it.
 
-Android will warn you that an accessibility service can "observe your actions" and "retrieve window content". Reel Block needs exactly that level of access to see which Instagram screen is on top. Because the service is scoped to Instagram's package names only, it cannot observe anything else.
+Android will warn you that an accessibility service can "observe your actions" and "retrieve window content". BetterFeed needs exactly that level of access to see which Instagram screen is on top. Because the service is scoped to Instagram's package names only, it cannot observe anything else.
 
 Once step 1 is done the status reads **On** and you can open Instagram. **Detection log** at the bottom of the screen shows screens classifying in real time.
 

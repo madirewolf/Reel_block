@@ -206,7 +206,7 @@ class LogActivity : AppCompatActivity() {
     private fun copyToClipboard(content: String) {
         try {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Reel It In log", content))
+            clipboard.setPrimaryClip(ClipData.newPlainText("BetterFeed log", content))
         } catch (t: Throwable) {
             android.util.Log.w("ReelBlock/LogActivity", "Clipboard copy failed", t)
         }

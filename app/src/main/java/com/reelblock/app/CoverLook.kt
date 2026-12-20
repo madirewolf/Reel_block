@@ -32,6 +32,11 @@ object CoverLook {
         0xFF1D2B24.toInt(), // pine
         0xFF33231C.toInt(), // clay
         0xFFE9E6DF.toInt(), // paper
+        0xFF183A4A.toInt(), // ocean
+        0xFF34402C.toInt(), // moss
+        0xFF3B2029.toInt(), // burgundy
+        0xFF262626.toInt(), // graphite
+        0xFFD9E2DF.toInt(), // mist
     )
 
     fun baseColor(context: Context, color: Int): Int =
@@ -55,14 +60,14 @@ object CoverLook {
 
     /**
      * Styles a cover: [root] gets the background, [photoView] the photo
-     * (or hidden), [title] a readable text color. [photo] is only used
+     * (or hidden), [text] a readable text color. [photo] is only used
      * for [CoverStyle.PHOTO]; without one the cover falls back to the color.
      */
     fun apply(
         context: Context,
         root: View,
         photoView: ImageView,
-        title: TextView,
+        text: TextView,
         style: String,
         color: Int,
         photo: Bitmap?,
@@ -78,13 +83,13 @@ object CoverLook {
         if (showPhoto) {
             photoView.setImageBitmap(photo)
             photoView.visibility = View.VISIBLE
-            title.setTextColor(0xFFFFFFFF.toInt())
-            title.setShadowLayer(10f * density, 0f, 0f, 0xCC000000.toInt())
+            text.setTextColor(0xFFFFFFFF.toInt())
+            text.setShadowLayer(10f * density, 0f, 0f, 0xCC000000.toInt())
         } else {
             photoView.setImageDrawable(null)
             photoView.visibility = View.GONE
-            title.setTextColor(textColor(base))
-            title.setShadowLayer(0f, 0f, 0f, 0)
+            text.setTextColor(textColor(base))
+            text.setShadowLayer(0f, 0f, 0f, 0)
         }
     }
 }

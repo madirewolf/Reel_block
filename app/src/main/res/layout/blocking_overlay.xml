@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Full-screen cover shown for the instant a reel is blocked. It is
-     opaque so the reel is never visible while the service navigates
-     away. It starts not touchable; the message card makes it touchable
-     so a tap dismisses it. Its look (color, pattern or
-     photo) comes from CoverLook; the main screen reuses this layout as
-     a preview. -->
+<!-- The interruption screen. The service sizes the window to end above
+     Instagram's bottom navigation bar; this layout is also used as preview. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -21,26 +17,13 @@
         android:scaleType="centerCrop"
         android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/blocking_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:fontFamily="sans-serif-medium"
-        android:text="@string/reel_blocked_title"
-        android:textColor="@color/rb_on_surface"
-        android:textSize="20sp" />
-
-    <!-- The card shown after a block: emoji, main phrase, supporting
-         phrase, centred. Hidden until the controller shows it. -->
     <LinearLayout
         android:id="@+id/blocking_message"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:visibility="gone">
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/blocking_emoji"
@@ -48,7 +31,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
             android:includeFontPadding="false"
-            android:textSize="19sp" />
+            android:textSize="26sp" />
 
         <TextView
             android:id="@+id/blocking_main"
@@ -58,18 +41,8 @@
             android:gravity="center"
             android:includeFontPadding="false"
             android:letterSpacing="-0.0125"
+            android:lineSpacingExtra="4dp"
             android:textColor="#E6E6E6"
-            android:textSize="16sp" />
-
-        <TextView
-            android:id="@+id/blocking_support"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:fontFamily="@font/inter_regular"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:textColor="#858585"
-            android:textSize="13sp" />
+            android:textSize="18sp" />
     </LinearLayout>
 </FrameLayout>

@@ -8,7 +8,7 @@ import java.util.Locale
 /**
  * An in-memory ring buffer of the last N detections made by the
  * Accessibility Service. Exposed to the UI via the Log screen so the
- * user can see what Reel Block is doing in real time — valuable both
+ * user can see what BetterFeed is doing in real time — valuable both
  * as reassurance and for tuning detection heuristics on new Instagram
  * releases.
  */

@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ReelBlock"
+rootProject.name = "BetterFeed"
 include(":app")

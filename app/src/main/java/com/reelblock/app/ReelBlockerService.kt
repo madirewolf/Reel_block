@@ -21,13 +21,15 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.content.ContextCompat
 
 /**
- * The heart of Reel Block.
+ * The heart of BetterFeed.
  *
  * This AccessibilityService subscribes to window/content/scroll/select
  * events emitted by Instagram. For each event it:
@@ -53,6 +55,9 @@ import androidx.core.content.ContextCompat
 class ReelBlockerService : AccessibilityService() {
 
     private val stateMachine = SessionStateMachine()
+    private val messages = MessageRotation()
+    private var lastMessage: BlockMessage? = null
+    private var lastMessageAt = 0L
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var overlay: BlockingOverlayController
@@ -346,6 +351,9 @@ class ReelBlockerService : AccessibilityService() {
             }
         }
 
+        // Only foreground Instagram activity extends the message session;
+        // background accessibility-event trickle must not keep it alive.
+        messages.noteInstagramActive(SystemClock.uptimeMillis())
         if (onHomeFeed) scheduleFeedRefresh()
         if (settings.isActive()) watchReelPager(event)
 
@@ -431,6 +439,9 @@ class ReelBlockerService : AccessibilityService() {
             sourceViewId = tapSourceId,
             eventAgeMs = SystemClock.uptimeMillis() - event.eventTime,
         )
+        // The cover ends at the top of Instagram's bottom bar, so a tap on
+        // another tab can dismiss it without hiding the navigation controls.
+        if (navEventTab != null && navEventScreen != null && !freshReelsTap) overlay.hide()
         if (freshReelsTap) showBlockCover()
         if (navEventTab != null) {
             Log.d(TAG, "tap tab=$navEventTab type=${event.eventType} age=${SystemClock.uptimeMillis() - event.eventTime}ms fresh=$freshReelsTap src=$tapSourceId cls=$eventClassName")
@@ -1025,7 +1036,7 @@ class ReelBlockerService : AccessibilityService() {
     // ---- Off while you pay ----
     // Payment apps refuse to work while an accessibility service is on, so
     // this one switches itself off a minute after you leave Instagram. The
-    // Reel It In launcher icon switches it back on (see AccessibilityToggle).
+    // BetterFeed launcher icon switches it back on (see AccessibilityToggle).
 
     private var autoOffPosted = false
 
@@ -1137,13 +1148,42 @@ class ReelBlockerService : AccessibilityService() {
      */
     private fun showBlockCover() {
         if (igAway) return
-        overlay.showBlocked()
+        val now = SystemClock.uptimeMillis()
+        // The early tab-tap path and the subsequent detector path can both
+        // reach here for the same attempt; reuse that message briefly.
+        val message = lastMessage?.takeIf { now - lastMessageAt < MESSAGE_REUSE_MS }
+            ?: messages.next().also { lastMessage = it; lastMessageAt = now }
+        overlay.showBlocked(message, coverHeight())
         if (feedCovers.isShowing) {
             feedHold.start(SystemClock.uptimeMillis())
             handler.removeCallbacks(feedHoldEnd)
             handler.postDelayed(feedHoldEnd, CoverPolicy.FEED_HOLD_MS)
         }
         ensureCoverGuard()
+    }
+
+    /** Height above Instagram's bottom tab bar, keeping the tabs tappable. */
+    private fun coverHeight(): Int {
+        val wm = getSystemService(WindowManager::class.java)
+        val density = resources.displayMetrics.density
+        val screenHeight: Int
+        val navBarHeight: Int
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+            val metrics = wm.currentWindowMetrics
+            screenHeight = metrics.bounds.height()
+            navBarHeight = metrics.windowInsets
+                .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
+        } else {
+            val size = android.graphics.Point()
+            @Suppress("DEPRECATION")
+            wm?.defaultDisplay?.getRealSize(size)
+            screenHeight = if (size.y > 0) size.y else resources.displayMetrics.heightPixels
+            val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+            navBarHeight = if (id != 0) resources.getDimensionPixelSize(id) else 0
+        }
+        val height = TabBarEdge.coverHeight(screenHeight, navBarHeight, density, settings.tabBarTop)
+        if (height != settings.tabBarTop && TabBarEdge.top == height) settings.tabBarTop = height
+        return height
     }
 
     private fun endFeedHold() {
@@ -1589,14 +1629,13 @@ class ReelBlockerService : AccessibilityService() {
     private var lastBounceAt = 0L
 
     /**
-     * The block: cover now, press Back once (the Home tab for the Reels
-     * tab), then swap the cover for a message card that stays until it
-     * is tapped. One attempt, no retries: a retry on top of the user's
-     * own Back is what used to close Instagram. False if a bounce just ran.
+     * The block screen appears immediately, then Back is pressed once
+     * (the Home tab for the Reels tab). One attempt, no retries: a retry
+     * on top of the user's own Back is what used to close Instagram.
      */
     private fun bounce(screen: ScreenType, node: AccessibilityNodeInfo?): Boolean {
         val now = SystemClock.uptimeMillis()
-        if (now - lastBounceAt < BOUNCE_GAP_MS || overlay.isCardShowing) return false
+        if (now - lastBounceAt < BOUNCE_GAP_MS) return false
         lastBounceAt = now
         showBlockCover()
         handler.postDelayed({
@@ -1610,12 +1649,6 @@ class ReelBlockerService : AccessibilityService() {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
         }, BACK_FRAME_DELAY_MS)
-        handler.postDelayed({
-            if (igAway) return@postDelayed
-            val n = settings.messageCounter
-            settings.messageCounter = (n + 1) % BlockMessages.all.size
-            overlay.showMessage(BlockMessages.at(n))
-        }, CARD_DELAY_MS)
         return true
     }
 
@@ -2128,7 +2161,7 @@ class ReelBlockerService : AccessibilityService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_logo)
+            .setSmallIcon(R.drawable.ic_betterfeed_notification)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp)
@@ -2163,7 +2196,7 @@ class ReelBlockerService : AccessibilityService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Action.Builder(
-            Icon.createWithResource(this, R.drawable.ic_logo),
+            Icon.createWithResource(this, R.drawable.ic_betterfeed_notification),
             getString(label),
             pending,
         ).build()
@@ -2207,7 +2240,7 @@ class ReelBlockerService : AccessibilityService() {
         // dispatched to WindowManager before performGlobalAction hits
         // AccessibilityManager, imperceptible to the user.
         private const val BACK_FRAME_DELAY_MS = 16L
-        private const val CARD_DELAY_MS = 350L
+        private const val MESSAGE_REUSE_MS = 600L
         private const val BOUNCE_GAP_MS = 1500L
         private const val AUTO_OFF_MS = 60_000L
         private const val DEFAULT_REELS_FALLBACK_TAB = "home"
@@ -2239,6 +2272,7 @@ class ReelBlockerService : AccessibilityService() {
          *  consecutive misses are required, so a departure is noticed
          *  ~1–2 s after the user switches away. */
         private const val PRESENCE_POLL_MS = 1000L
+    
 
         private const val CHANNEL_ID = "reel_block_status"
         private const val STATUS_NOTIF_ID = 0xBEEF

@@ -28,7 +28,6 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.File
 import java.io.FileOutputStream
@@ -38,8 +37,7 @@ import java.io.InputStream
  * The only settings screen. Top to bottom:
  *  - Status: on, paused, off, or not running yet.
  *  - Setup, three numbered steps: accessibility (required),
- *    notifications, battery. Each turns into a filled check when done.
- *  - Options: the master switch and the notification.
+ *    a notification switch, and battery. Each turns into a filled check when done.
  *  - Block reels in: one switch per place in Instagram.
  *  - Block screen: a live preview, colors, patterns and a photo.
  * Everything is stored in [SettingsStore] and picked up by the service live.
@@ -51,7 +49,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusMark: View
     private lateinit var statusText: TextView
     private lateinit var steps: List<Step>
-    private lateinit var switchBlocking: SwitchCompat
+    private lateinit var notifSwitch: SwitchCompat
+    private var settingNotifSwitch = false
     /** The per-place rows, greyed out while blocking is off. */
     private lateinit var placeRows: List<Pair<View, SwitchCompat>>
     private lateinit var placesFootnote: View
@@ -70,7 +69,7 @@ class MainActivity : AppCompatActivity() {
         val mark: TextView,
         val body: TextView,
         val bodyText: Int,
-        val button: MaterialButton,
+        val button: View,
         val isDone: () -> Boolean,
     )
 
@@ -78,7 +77,8 @@ class MainActivity : AppCompatActivity() {
      *  the status while this screen is open. */
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            SettingsStore.KEY_PAUSED_UNTIL, SettingsStore.KEY_BLOCKING_ENABLED -> refresh()
+            SettingsStore.KEY_PAUSED_UNTIL, SettingsStore.KEY_BLOCKING_ENABLED,
+            SettingsStore.KEY_SHOW_NOTIFICATION -> refresh()
             in SettingsStore.COVER_KEYS -> refreshCover()
         }
     }
@@ -138,21 +138,19 @@ class MainActivity : AppCompatActivity() {
             },
         )
         steps[0].button.setOnClickListener { showAccessibilityDisclosure() }
-        steps[1].button.setOnClickListener { askForNotifications() }
+        // Step 2 is the notification control; the separate Options toggle
+        // was removed so the setting has one place in the interface.
+        notifSwitch = steps[1].button as SwitchCompat
+        notifSwitch.setOnCheckedChangeListener { _, checked ->
+            if (settingNotifSwitch) return@setOnCheckedChangeListener
+            settings.showNotification = checked
+            if (checked && !notificationsAllowed()) askForNotifications()
+            refresh()
+        }
+        findViewById<View>(R.id.row_step_2).setOnClickListener { notifSwitch.toggle() }
         steps[2].button.setOnClickListener { askForBatteryExemption() }
 
-        switchBlocking = findViewById(R.id.switch_blocking)
-        bindSwitch(R.id.row_block, switchBlocking, settings.blockingEnabled) {
-            settings.blockingEnabled = it
-            // Turning blocking on by hand also ends a pause.
-            if (it) settings.pausedUntil = 0L
-        }
-        bindSwitch(R.id.row_notification, findViewById(R.id.switch_notification), settings.showNotification) {
-            settings.showNotification = it
-        }
-
         placeRows = listOf(
-            place(R.id.row_reels, R.id.switch_reels, settings.blockReelsTab) { settings.blockReelsTab = it },
             place(R.id.row_home, R.id.switch_home, settings.blockHomeReels) { settings.blockHomeReels = it },
             place(R.id.row_explore, R.id.switch_explore, settings.blockExploreReels) { settings.blockExploreReels = it },
             place(R.id.row_profile, R.id.switch_profile, settings.blockOwnProfileReels) { settings.blockOwnProfileReels = it },
@@ -183,7 +181,6 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // Steps are usually finished in system screens; re-check on return.
-        switchBlocking.isChecked = settings.blockingEnabled
         refresh()
     }
 
@@ -222,6 +219,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         steps.forEach { s ->
+            if (s.number == 2) {
+                val enabled = settings.showNotification && notificationsAllowed()
+                s.mark.text = if (enabled) getString(R.string.step_done_mark) else "2"
+                s.mark.setBackgroundResource(if (enabled) R.drawable.bg_step_done else R.drawable.bg_step_todo)
+                s.mark.setTextColor(getColor(if (enabled) R.color.rb_on_primary else R.color.rb_on_surface))
+                settingNotifSwitch = true
+                notifSwitch.isChecked = enabled
+                settingNotifSwitch = false
+                return@forEach
+            }
             val done = s.isDone()
             s.mark.text = if (done) getString(R.string.step_done_mark) else s.number.toString()
             s.mark.setBackgroundResource(if (done) R.drawable.bg_step_done else R.drawable.bg_step_todo)
@@ -267,6 +274,8 @@ class MainActivity : AppCompatActivity() {
         val swatchNames = intArrayOf(
             R.string.swatch_default, R.string.swatch_slate, R.string.swatch_plum,
             R.string.swatch_pine, R.string.swatch_clay, R.string.swatch_paper,
+            R.string.swatch_ocean, R.string.swatch_moss, R.string.swatch_burgundy,
+            R.string.swatch_graphite, R.string.swatch_mist,
         )
         val swatchRow = findViewById<LinearLayout>(R.id.swatch_row)
         swatches = CoverLook.SWATCHES.mapIndexed { i, color ->
@@ -348,9 +357,12 @@ class MainActivity : AppCompatActivity() {
         CoverLook.apply(
             this, preview,
             preview.findViewById<ImageView>(R.id.blocking_photo),
-            preview.findViewById<TextView>(R.id.blocking_title),
+            preview.findViewById<TextView>(R.id.blocking_main),
             style, color, previewPhoto,
         )
+        val sample = BlockMessages.levels[0][0]
+        preview.findViewById<TextView>(R.id.blocking_emoji).text = sample.emoji
+        preview.findViewById<TextView>(R.id.blocking_main).text = sample.text
 
         val onSurface = getColor(R.color.rb_on_surface)
         val line = getColor(R.color.rb_line)

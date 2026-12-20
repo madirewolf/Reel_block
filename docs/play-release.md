@@ -36,7 +36,7 @@ The bundle is `app\build\outputs\bundle\release\app-release.aab`. Raise `version
 
 ## 3. Play Console: create the app
 
-- Name: **Reel It In**. Type: App. Price: Free.
+- Name: **BetterFeed**. Type: App. Price: Free.
 - The package name `com.reelblock.app` is permanent once uploaded.
 
 ## 4. App content (Policy → App content)
@@ -59,13 +59,13 @@ The bundle is `app\build\outputs\bundle\release\app-release.aab`. Raise `version
 - **Short description** (80 characters max): `Block Instagram Reels. Keep your DMs, posts and stories.`
 - **Full description:**
 
-  > Reel It In blocks Instagram Reels on Android, so you can use Instagram without falling into the endless feed.
+  > BetterFeed blocks Instagram Reels on Android, so you can use Instagram without falling into the endless feed.
   >
   > You choose where reels are blocked: the Reels tab, Home, Search & Explore, your own profile, and DMs. A reel a friend sends you still plays. Swipe on to the next one and it's blocked.
   >
   > Calm by design: pick a plain color, a quiet pattern or your own photo for the block screen. Need a minute? Tap Pause 1 min in the notification and blocking comes back by itself. Covers vanish the moment you leave Instagram.
   >
-  > Private: Reel It In has no internet permission. It uses Android's accessibility service to read Instagram's screen, and only Instagram's, to tell when a reel is showing. Nothing leaves your phone.
+  > Private: BetterFeed has no internet permission. It uses Android's accessibility service to read Instagram's screen, and only Instagram's, to tell when a reel is showing. Nothing leaves your phone.
   >
   > Not affiliated with Instagram or Meta.
 

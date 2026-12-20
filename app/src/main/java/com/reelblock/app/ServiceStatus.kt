@@ -6,7 +6,7 @@ import android.text.TextUtils
 import android.view.accessibility.AccessibilityManager
 
 /**
- * Helpers for inspecting runtime permissions relevant to Reel Block —
+ * Helpers for inspecting runtime permissions relevant to BetterFeed —
  * pulled into one place because three different Activities care about
  * them.
  */
