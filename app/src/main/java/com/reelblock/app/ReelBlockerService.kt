@@ -323,6 +323,7 @@ class ReelBlockerService : AccessibilityService() {
             return
         }
 
+        cancelAutoOff()
         startPresenceWatch()
         noteInstagramWindow(event.windowId)
         val isTap = event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
@@ -998,6 +999,7 @@ class ReelBlockerService : AccessibilityService() {
         presenceWatchActive = false
         overlay.hide()
         feedCovers.clear()
+        handler.removeCallbacks(autoOff)
         notifMgr.cancel(STATUS_NOTIF_ID)
         super.onDestroy()
     }
@@ -1017,6 +1019,36 @@ class ReelBlockerService : AccessibilityService() {
         overlay.hide()
         endFeedHold()
         setOnHomeFeed(false)
+        scheduleAutoOff()
+    }
+
+    // ---- Off while you pay ----
+    // Payment apps refuse to work while an accessibility service is on, so
+    // this one switches itself off a minute after you leave Instagram. The
+    // Reel It In launcher icon switches it back on (see AccessibilityToggle).
+
+    private var autoOffPosted = false
+
+    private val autoOff = Runnable {
+        autoOffPosted = false
+        if (screenOff) {
+            scheduleAutoOff()
+        } else {
+            Log.i(TAG, "left Instagram for a minute: turning the service off")
+            disableSelf()
+        }
+    }
+
+    private fun scheduleAutoOff() {
+        if (autoOffPosted || destroyed) return
+        autoOffPosted = true
+        handler.postDelayed(autoOff, AUTO_OFF_MS)
+    }
+
+    private fun cancelAutoOff() {
+        if (!autoOffPosted) return
+        autoOffPosted = false
+        handler.removeCallbacks(autoOff)
     }
 
     // ---- One Reel at a time ----
@@ -1062,7 +1094,10 @@ class ReelBlockerService : AccessibilityService() {
                 )
             )
         }
-        if (swipe) showBlockCover()
+        if (swipe) {
+            forgetPager()
+            bounce(ScreenType.REEL_VIEWER, null)
+        }
     }
 
     /** Takes the block screen down once the Reel under it is closed. */
@@ -1102,11 +1137,6 @@ class ReelBlockerService : AccessibilityService() {
      */
     private fun showBlockCover() {
         if (igAway) return
-        if (!held) {
-            held = true
-            handler.removeCallbacks(releaseWatch)
-            handler.postDelayed(releaseWatch, 1000L)
-        }
         overlay.showBlocked()
         if (feedCovers.isShowing) {
             feedHold.start(SystemClock.uptimeMillis())
@@ -1547,12 +1577,46 @@ class ReelBlockerService : AccessibilityService() {
                 skipReason = "cooldownRemainingMs=$remainingMs",
             )
         }
+        if (!bounce(screen, activeNode)) {
+            return BlockAttempt(route = "recentBounce", succeeded = false, skipReason = "bounceGap")
+        }
         lastBlockAt = now
         lastBlockScreen = screen
         lastBlockActionAt = SystemClock.uptimeMillis()
+        return BlockAttempt(route = "bounce", succeeded = true)
+    }
 
+    private var lastBounceAt = 0L
+
+    /**
+     * The block: cover now, press Back once (the Home tab for the Reels
+     * tab), then swap the cover for a message card that stays until it
+     * is tapped. One attempt, no retries: a retry on top of the user's
+     * own Back is what used to close Instagram. False if a bounce just ran.
+     */
+    private fun bounce(screen: ScreenType, node: AccessibilityNodeInfo?): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastBounceAt < BOUNCE_GAP_MS || overlay.isCardShowing) return false
+        lastBounceAt = now
         showBlockCover()
-        return BlockAttempt(route = "hold", succeeded = true)
+        handler.postDelayed({
+            if (igAway) return@postDelayed
+            if (screen == ScreenType.REELS_TAB) {
+                val tab = lastNonReelsBottomTab ?: DEFAULT_REELS_FALLBACK_TAB
+                if (!clickBottomTab(currentInstagramRoot() ?: node, tab)) {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                }
+            } else {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
+        }, BACK_FRAME_DELAY_MS)
+        handler.postDelayed({
+            if (igAway) return@postDelayed
+            val n = settings.messageCounter
+            settings.messageCounter = (n + 1) % BlockMessages.all.size
+            overlay.showMessage(BlockMessages.at(n))
+        }, CARD_DELAY_MS)
+        return true
     }
 
     /**
@@ -2143,6 +2207,9 @@ class ReelBlockerService : AccessibilityService() {
         // dispatched to WindowManager before performGlobalAction hits
         // AccessibilityManager, imperceptible to the user.
         private const val BACK_FRAME_DELAY_MS = 16L
+        private const val CARD_DELAY_MS = 350L
+        private const val BOUNCE_GAP_MS = 1500L
+        private const val AUTO_OFF_MS = 60_000L
         private const val DEFAULT_REELS_FALLBACK_TAB = "home"
 
         /** At most one "no queryable tree" log entry per this interval —

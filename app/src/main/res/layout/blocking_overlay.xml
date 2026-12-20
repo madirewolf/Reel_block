@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Full-screen cover shown for the instant a reel is blocked. It is
      opaque so the reel is never visible while the service navigates
-     away, and not touchable / not focusable so it can never intercept
-     input or steal focus from Instagram. Its look (color, pattern or
+     away. It starts not touchable; the message card makes it touchable
+     so a tap dismisses it. Its look (color, pattern or
      photo) comes from CoverLook; the main screen reuses this layout as
      a preview. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -31,12 +31,45 @@
         android:textColor="@color/rb_on_surface"
         android:textSize="20sp" />
 
-    <Button
-        android:id="@+id/blocking_back"
+    <!-- The card shown after a block: emoji, main phrase, supporting
+         phrase, centred. Hidden until the controller shows it. -->
+    <LinearLayout
+        android:id="@+id/blocking_message"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="96dp"
-        android:text="Go back"
-        android:visibility="gone" />
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/blocking_emoji"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:includeFontPadding="false"
+            android:textSize="19sp" />
+
+        <TextView
+            android:id="@+id/blocking_main"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/inter_medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.0125"
+            android:textColor="#E6E6E6"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/blocking_support"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="@font/inter_regular"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:textColor="#858585"
+            android:textSize="13sp" />
+    </LinearLayout>
 </FrameLayout>

@@ -104,4 +104,7 @@
     <string name="notif_action_resume">Resume now</string>
 
     <string name="nav_up">Back</string>
+    <string name="launch_instagram_label">Instagram (Reel It In)</string>
+    <string name="launch_needs_grant">Grant the permission over ADB first (see the steps), then try again.</string>
+    <string name="launch_no_instagram">Instagram is not installed.</string>
 </resources>

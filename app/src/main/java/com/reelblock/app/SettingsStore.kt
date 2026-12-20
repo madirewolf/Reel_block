@@ -76,6 +76,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getLong(KEY_COVER_PHOTO_VERSION, 0L)
         set(value) = prefs.edit().putLong(KEY_COVER_PHOTO_VERSION, value).apply()
 
+    /** Which message the next block card shows; rotates through all of them. */
+    var messageCounter: Int
+        get() = prefs.getInt("message_counter", 0)
+        set(value) = prefs.edit().putInt("message_counter", value).apply()
+
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
